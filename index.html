@@ -1,0 +1,2215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toko Sembako Berkah Jaya — Manajemen Stok & Kasir (Supabase CRUD)</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Supabase JS v2 SDK via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              dark: '#064E3B',
+              primary: '#059669',
+              light: '#ECFDF5',
+              accent: '#D97706',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        color: black !important;
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Loading Overlay Global (Saat Sinkronisasi Supabase) -->
+  <div id="global-loader" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs">
+    <div class="bg-white px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3 border border-slate-100">
+      <div class="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></div>
+      <span id="global-loader-text" class="text-xs font-bold text-slate-700">Menyinkronkan data dengan Supabase...</span>
+    </div>
+  </div>
+
+  <!-- Layout Utama -->
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Header Mobile -->
+    <header class="lg:hidden bg-brand-dark text-white px-4 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+          <i data-lucide="store" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-sm leading-tight">Berkah Jaya POS</h1>
+          <p id="mobile-db-badge" class="text-[10px] text-amber-300 font-semibold">Mode Demo Lokal</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openSupabaseModal()" class="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1" title="Konfigurasi Supabase">
+          <i data-lucide="database" class="w-4 h-4"></i>
+        </button>
+        <button onclick="toggleMobileSidebar()" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white" aria-label="Menu">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Backdrop Sidebar Mobile -->
+    <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden backdrop-blur-xs"></div>
+
+    <!-- Sidebar Navigasi -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-brand-dark text-white flex flex-col justify-between transition-transform duration-300 -translate-x-full lg:translate-x-0 shadow-xl shrink-0">
+      <div>
+        <!-- Brand Header -->
+        <div class="p-6 border-b border-white/10">
+          <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white shadow-lg shrink-0">
+              <i data-lucide="shopping-basket" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <span class="inline-block text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 mb-1">Supabase CRUD</span>
+              <h1 class="font-extrabold text-base leading-tight text-white">Toko Sembako<br/>Berkah Jaya</h1>
+            </div>
+          </div>
+        </div>
+
+        <!-- Menu Navigasi -->
+        <nav class="p-4 space-y-1.5 overflow-y-auto max-h-[calc(100vh-270px)]">
+          <button onclick="switchTab('stok')" data-tab="stok" class="nav-btn w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all bg-emerald-600 text-white shadow-md">
+            <div class="flex items-center gap-3">
+              <i data-lucide="boxes" class="w-4 h-4"></i>
+              <span>Manajemen Stok (CRUD)</span>
+            </div>
+            <span id="badge-low-stock" class="hidden px-2 py-0.5 text-xs font-bold rounded-full bg-amber-400 text-slate-950">0</span>
+          </button>
+
+          <button onclick="switchTab('pos')" data-tab="pos" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-emerald-100/80 hover:bg-white/10 hover:text-white">
+            <i data-lucide="calculator" class="w-4 h-4"></i>
+            <span>Kasir / Penjualan (POS)</span>
+          </button>
+
+          <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-emerald-100/80 hover:bg-white/10 hover:text-white">
+            <i data-lucide="pie-chart" class="w-4 h-4"></i>
+            <span>Dashboard Ringkasan</span>
+          </button>
+
+          <button onclick="switchTab('keuangan')" data-tab="keuangan" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-emerald-100/80 hover:bg-white/10 hover:text-white">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+            <span>Pemasukan & Pengeluaran</span>
+          </button>
+
+          <button onclick="switchTab('kasbon')" data-tab="kasbon" class="nav-btn w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all text-emerald-100/80 hover:bg-white/10 hover:text-white">
+            <div class="flex items-center gap-3">
+              <i data-lucide="book-open" class="w-4 h-4"></i>
+              <span>Buku Kasbon</span>
+            </div>
+            <span id="badge-kasbon" class="hidden px-2 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Footer Sidebar: Indikator Koneksi Supabase & Tombol Konfigurasi -->
+      <div class="p-4 border-t border-white/10 bg-black/20 space-y-2.5">
+        <div id="db-status-card" class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1">
+          <div class="flex items-center justify-between">
+            <span id="db-status-dot-wrap" class="flex items-center gap-2 text-xs font-bold text-amber-300">
+              <span id="db-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span id="db-status-label">Mode Demo Lokal</span>
+            </span>
+            <button onclick="syncFromDataSource(true)" title="Muat Ulang Data" class="text-emerald-200 hover:text-white p-1 rounded-lg hover:bg-white/10 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <p id="db-status-sub" class="text-[11px] text-emerald-100/70">Disimpan di browser (localStorage)</p>
+        </div>
+
+        <button onclick="openSupabaseModal()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm">
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span>Konfigurasi Supabase</span>
+        </button>
+
+        <button onclick="openConfirmReset()" class="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-emerald-100/80 hover:text-white text-[11px] font-semibold transition flex items-center justify-center gap-1.5">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Reset Data Demo Lokal</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Konten Utama -->
+    <main class="flex-1 min-w-0 flex flex-col">
+      <!-- Topbar Desktop -->
+      <div class="hidden lg:flex bg-white border-b border-slate-200 px-8 py-4 items-center justify-between sticky top-0 z-20">
+        <div>
+          <h2 id="page-title" class="text-xl font-extrabold text-slate-900">Manajemen Stok Sembako (CRUD)</h2>
+          <p id="page-subtitle" class="text-xs text-slate-500 mt-0.5">Kelola data barang, harga modal, harga jual, restock, dan penghapusan produk secara real-time</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="openSupabaseModal()" id="topbar-db-pill" class="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>Hubungkan Supabase</span>
+          </button>
+          <button onclick="openProductModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-xs transition flex items-center gap-2">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Tambah Produk Baru</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Area Halaman -->
+      <div class="p-4 sm:p-6 lg:p-8 flex-1 max-w-7xl w-full mx-auto">
+
+        <!-- ========================================================= -->
+        <!-- HALAMAN 1 (DEFAULT): MANAJEMEN STOK SEMBAKO (CRUD)        -->
+        <!-- ========================================================= -->
+        <section id="view-stok" class="tab-view space-y-5">
+          <!-- Ringkasan Cepat Stok -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Jenis Barang</p>
+              <p id="stat-total-sku" class="text-2xl font-extrabold text-slate-900 mt-1">0 SKU</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Unit Fisik</p>
+              <p id="stat-total-units" class="text-2xl font-extrabold text-emerald-700 mt-1">0 Unit</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Nilai Aset Modal (HPP)</p>
+              <p id="stat-stock-asset" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">Rp 0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Perlu Restock</p>
+              <p id="stat-low-stock-count" class="text-2xl font-extrabold text-amber-600 mt-1">0 Item</p>
+            </div>
+          </div>
+
+          <!-- Bar Pencarian, Filter Kategori, Filter Status & Tombol Tambah -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+            <div class="flex flex-col sm:flex-row gap-3 flex-1">
+              <div class="relative flex-1 max-w-md">
+                <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                <input type="text" id="stock-search" oninput="renderStockTable()" placeholder="Cari nama sembako atau kode SKU..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition" />
+              </div>
+              <select id="stock-filter-category" onchange="renderStockTable()" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="all">Semua Kategori</option>
+                <option value="Sembako Pokok">Sembako Pokok</option>
+                <option value="Minuman & Makanan Instan">Minuman & Makanan Instan</option>
+                <option value="Kebutuhan Rumah Tangga">Kebutuhan Rumah Tangga</option>
+              </select>
+              <select id="stock-filter-status" onchange="renderStockTable()" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="all">Semua Status</option>
+                <option value="low">Stok Menipis / Habis</option>
+                <option value="safe">Stok Aman</option>
+              </select>
+            </div>
+
+            <button onclick="openProductModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 shrink-0">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>+ Tambah Produk Baru</span>
+            </button>
+          </div>
+
+          <!-- Tabel CRUD Produk Sembako -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    <th class="py-3.5 px-4">Kode SKU</th>
+                    <th class="py-3.5 px-4">Nama Barang</th>
+                    <th class="py-3.5 px-4">Kategori</th>
+                    <th class="py-3.5 px-4 text-right">Harga Modal (HPP)</th>
+                    <th class="py-3.5 px-4 text-right">Harga Jual</th>
+                    <th class="py-3.5 px-4 text-right">Margin</th>
+                    <th class="py-3.5 px-4 text-center">Stok</th>
+                    <th class="py-3.5 px-4 text-center">Status</th>
+                    <th class="py-3.5 px-4 text-center">Aksi CRUD</th>
+                  </tr>
+                </thead>
+                <tbody id="stock-table-body" class="divide-y divide-slate-100 text-sm">
+                  <!-- Baris di-render via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- HALAMAN 2: KASIR / PENJUALAN (POS)                        -->
+        <!-- ========================================================= -->
+        <section id="view-pos" class="tab-view hidden">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Kiri: Katalog Produk -->
+            <div class="lg:col-span-7 xl:col-span-8 space-y-4">
+              <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+                <div class="relative">
+                  <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input type="text" id="pos-search" oninput="renderPOSProducts()" placeholder="Cari barang sembako untuk kasir..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button onclick="setPOSCategory('Semua')" class="pos-cat-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Semua</button>
+                  <button onclick="setPOSCategory('Sembako Pokok')" class="pos-cat-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Sembako Pokok</button>
+                  <button onclick="setPOSCategory('Minuman & Makanan Instan')" class="pos-cat-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Minuman & Makanan Instan</button>
+                  <button onclick="setPOSCategory('Kebutuhan Rumah Tangga')" class="pos-cat-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Kebutuhan Rumah Tangga</button>
+                </div>
+              </div>
+
+              <div id="pos-product-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
+            </div>
+
+            <!-- Kanan: Keranjang & Pembayaran -->
+            <div class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sticky top-24 space-y-4">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <i data-lucide="shopping-cart" class="w-4 h-4 text-emerald-600"></i>
+                  <span>Keranjang Kasir</span>
+                </h3>
+                <button onclick="clearCart()" class="text-xs font-semibold text-rose-600 hover:underline">Kosongkan</button>
+              </div>
+
+              <div id="pos-cart-items" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+
+              <div class="border-t border-slate-100 pt-3 space-y-1.5">
+                <div class="flex justify-between text-xs text-slate-500">
+                  <span>Total Item</span>
+                  <span id="pos-total-qty" class="font-bold text-slate-700">0 barang</span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span class="text-sm font-bold text-slate-700">Total Tagihan</span>
+                  <span id="pos-total-amount" class="text-2xl font-extrabold text-emerald-700">Rp 0</span>
+                </div>
+              </div>
+
+              <!-- Metode Pembayaran -->
+              <div class="space-y-3">
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" onclick="setPaymentMethod('Tunai')" id="pay-btn-Tunai" class="pay-method-btn py-2 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold">Tunai</button>
+                  <button type="button" onclick="setPaymentMethod('QRIS / Transfer')" id="pay-btn-QRIS" class="pay-method-btn py-2 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold">QRIS/TF</button>
+                  <button type="button" onclick="setPaymentMethod('Kasbon')" id="pay-btn-Kasbon" class="pay-method-btn py-2 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold">Kasbon</button>
+                </div>
+
+                <!-- Panel Tunai -->
+                <div id="panel-pay-tunai" class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                  <label class="block text-xs font-semibold text-slate-600">Uang Diterima (Rp)</label>
+                  <input type="number" id="pos-cash-received" oninput="calculateChange()" placeholder="Nominal uang..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="setQuickCash('exact')" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">Uang Pas</button>
+                    <button type="button" onclick="setQuickCash(50000)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold">50rb</button>
+                    <button type="button" onclick="setQuickCash(100000)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold">100rb</button>
+                  </div>
+                  <div class="flex justify-between items-center pt-1 border-t border-slate-200">
+                    <span class="text-xs font-semibold text-slate-600">Kembalian</span>
+                    <span id="pos-cash-change" class="text-sm font-extrabold text-slate-900">Rp 0</span>
+                  </div>
+                </div>
+
+                <!-- Panel QRIS -->
+                <div id="panel-pay-qris" class="hidden bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-xs text-emerald-900">
+                  Pembayaran non-tunai via QRIS / Transfer Bank akan langsung tercatat lunas ke kas toko.
+                </div>
+
+                <!-- Panel Kasbon -->
+                <div id="panel-pay-kasbon" class="hidden bg-amber-50 p-3 rounded-xl border border-amber-200 space-y-2">
+                  <input type="text" id="pos-kasbon-name" placeholder="Nama Pelanggan Kasbon *" class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold" />
+                  <input type="tel" id="pos-kasbon-phone" placeholder="No. WhatsApp (Opsional)" class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold" />
+                </div>
+
+                <button onclick="processCheckout()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                  <span>Proses Transaksi & Cetak Struk</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- HALAMAN 3: DASHBOARD RINGKASAN + GRAFIK VISUAL            -->
+        <!-- ========================================================= -->
+        <section id="view-dashboard" class="tab-view hidden space-y-6">
+          <!-- 4 Kartu KPI -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-400">Pemasukan Hari Ini</span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <i data-lucide="trending-up" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-income-today" class="text-2xl font-extrabold text-slate-900 mt-2">Rp 0</p>
+              <p id="kpi-tx-count" class="text-xs text-emerald-600 font-semibold mt-1">0 transaksi hari ini</p>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-400">Pengeluaran Hari Ini</span>
+                <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <i data-lucide="trending-down" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-expense-today" class="text-2xl font-extrabold text-rose-600 mt-2">Rp 0</p>
+              <p class="text-xs text-slate-500 mt-1">Kulakan & biaya operasional</p>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-400">Estimasi Laba Bersih</span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <i data-lucide="wallet" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-profit-total" class="text-2xl font-extrabold text-emerald-700 mt-2">Rp 0</p>
+              <p class="text-xs text-slate-500 mt-1">Akumulasi margin dikurangi beban</p>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase text-slate-400">Piutang / Kasbon Aktif</span>
+                <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <i data-lucide="clock" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-kasbon-total" class="text-2xl font-extrabold text-amber-600 mt-2">Rp 0</p>
+              <p id="kpi-kasbon-count" class="text-xs text-slate-500 mt-1">0 pelanggan belum lunas</p>
+            </div>
+          </div>
+
+          <!-- Bagian Baru: Visualisasi Grafik Dashboard -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Grafik 1: Tren Pemasukan vs Pengeluaran 7 Hari Terakhir -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-bold text-base text-slate-900">Tren Arus Kas 7 Hari Terakhir</h3>
+                  <p class="text-xs text-slate-500">Perbandingan pemasukan harian vs pengeluaran toko</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold">Real-Time</span>
+              </div>
+              <div class="relative flex-1 min-h-[250px] w-full">
+                <canvas id="cashflowTrendChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Grafik 2: Distribusi Nilai Aset Stok per Kategori -->
+            <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col">
+              <div class="mb-4">
+                <h3 class="font-bold text-base text-slate-900">Nilai Aset Stok per Kategori</h3>
+                <p class="text-xs text-slate-500">Proporsi modal barang (HPP) di gudang & etalase</p>
+              </div>
+              <div class="relative flex-1 min-h-[250px] w-full flex items-center justify-center">
+                <canvas id="stockCategoryChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Daftar Peringatan Stok & Aktivitas Terakhir -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-base text-slate-900">Peringatan Stok Menipis</h3>
+                <button onclick="switchTab('stok')" class="text-xs font-bold text-emerald-600 hover:underline">Kelola Stok →</button>
+              </div>
+              <div id="dashboard-low-stock-list" class="space-y-2.5"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-base text-slate-900">Aktivitas Keuangan Terakhir</h3>
+                <button onclick="switchTab('keuangan')" class="text-xs font-bold text-emerald-600 hover:underline">Lihat Semua →</button>
+              </div>
+              <div id="dashboard-recent-tx-list" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- HALAMAN 4: PEMASUKAN & PENGELUARAN (CRUD)                 -->
+        <!-- ========================================================= -->
+        <section id="view-keuangan" class="tab-view hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+              <h3 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Catat Arus Kas Manual</h3>
+              <form onsubmit="handleAddManualCashflow(event)" class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="cf-type" value="expense" checked onchange="updateCashflowCategories()" class="peer sr-only" />
+                    <div class="py-2.5 px-3 rounded-xl border border-slate-200 text-center text-xs font-bold text-slate-600 peer-checked:border-rose-600 peer-checked:bg-rose-50 peer-checked:text-rose-700">Pengeluaran</div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="cf-type" value="income" onchange="updateCashflowCategories()" class="peer sr-only" />
+                    <div class="py-2.5 px-3 rounded-xl border border-slate-200 text-center text-xs font-bold text-slate-600 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700">Pemasukan</div>
+                  </label>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal</label>
+                  <input type="date" id="cf-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Kategori</label>
+                  <select id="cf-category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Nominal (Rp)</label>
+                  <input type="number" id="cf-amount" min="100" required placeholder="250000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan</label>
+                  <input type="text" id="cf-note" required placeholder="Beli token listrik / kulakan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-3 px-4 rounded-xl bg-brand-dark hover:bg-emerald-900 text-white text-sm font-bold transition">Simpan Catatan Kas</button>
+              </form>
+            </div>
+
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex gap-1.5">
+                  <button onclick="setCashflowFilter('all')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white">Semua</button>
+                  <button onclick="setCashflowFilter('income')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600">Pemasukan</button>
+                  <button onclick="setCashflowFilter('expense')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600">Pengeluaran</button>
+                </div>
+                <input type="text" id="cf-search" oninput="renderCashflowTable()" placeholder="Cari transaksi..." class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                      <th class="py-3 px-4">Tanggal</th>
+                      <th class="py-3 px-4">Kategori</th>
+                      <th class="py-3 px-4">Keterangan</th>
+                      <th class="py-3 px-4 text-right">Nominal</th>
+                      <th class="py-3 px-4 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cashflow-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- HALAMAN 5: BUKU KASBON PELANGGAN (CRUD)                   -->
+        <!-- ========================================================= -->
+        <section id="view-kasbon" class="tab-view hidden space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-xs font-bold text-slate-400 uppercase">Kasbon Belum Lunas</p>
+              <p id="kasbon-summary-unpaid" class="text-2xl font-extrabold text-amber-600 mt-1">Rp 0</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-xs font-bold text-slate-400 uppercase">Kasbon Sudah Lunas</p>
+              <p id="kasbon-summary-paid" class="text-2xl font-extrabold text-emerald-600 mt-1">Rp 0</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+              <div>
+                <p class="text-xs font-bold text-slate-400 uppercase">Tambah Kasbon</p>
+                <p class="text-xs text-slate-500 mt-0.5">Catat piutang manual</p>
+              </div>
+              <button onclick="openModal('modal-kasbon')" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">+ Catat</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                    <th class="py-3.5 px-4">Tanggal</th>
+                    <th class="py-3.5 px-4">Pelanggan</th>
+                    <th class="py-3.5 px-4">Rincian Belanja</th>
+                    <th class="py-3.5 px-4 text-right">Nominal</th>
+                    <th class="py-3.5 px-4 text-center">Status</th>
+                    <th class="py-3.5 px-4 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="kasbon-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: TAMBAH / EDIT PRODUK SEMBAKO (CREATE & UPDATE)   -->
+  <!-- ========================================================= -->
+  <div id="modal-product" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modal-product-title" class="font-extrabold text-lg text-slate-900">Tambah Produk Sembako</h3>
+        <button onclick="closeModal('modal-product')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveProduct(event)" class="space-y-3.5">
+        <input type="hidden" id="prod-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Kode SKU *</label>
+            <input type="text" id="prod-sku" required placeholder="SMB-013" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm uppercase font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Barang *</label>
+            <input type="text" id="prod-name" required placeholder="Contoh: Beras Pandan Wangi 5kg" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Kategori</label>
+            <select id="prod-category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Sembako Pokok">Sembako Pokok</option>
+              <option value="Minuman & Makanan Instan">Minuman & Makanan Instan</option>
+              <option value="Kebutuhan Rumah Tangga">Kebutuhan Rumah Tangga</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Satuan Kemasan</label>
+            <input type="text" id="prod-unit" value="Pcs / Bungkus" placeholder="Karung / Dus / Pcs / Kg" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Harga Modal / HPP (Rp) *</label>
+            <input type="number" id="prod-cost" min="0" required placeholder="62000" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Harga Jual (Rp) *</label>
+            <input type="number" id="prod-price" min="0" required placeholder="72000" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Stok Saat Ini *</label>
+            <input type="number" id="prod-stock" min="0" required placeholder="20" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Batas Stok Menipis *</label>
+            <input type="number" id="prod-min-stock" min="1" required value="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+          <button type="button" id="btn-delete-prod-modal" onclick="deleteProductFromModal()" class="hidden px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-xs font-bold transition flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Produk
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeModal('modal-product')" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200">Batal</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Simpan ke Database</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: RESTOCK CEPAT (+ STOK)                           -->
+  <!-- ========================================================= -->
+  <div id="modal-restock" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">Restock / Tambah Stok</h3>
+        <button onclick="closeModal('modal-restock')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="processRestock(event)" class="space-y-4">
+        <input type="hidden" id="restock-prod-id" />
+        <div class="bg-emerald-50 p-3.5 rounded-xl border border-emerald-100">
+          <p id="restock-prod-name" class="font-bold text-sm text-emerald-950"></p>
+          <p id="restock-prod-info" class="text-xs text-emerald-700 mt-0.5"></p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Tambahan Stok *</label>
+          <input type="number" id="restock-qty" min="1" required value="10" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input type="checkbox" id="restock-record-expense" checked class="mt-0.5 rounded text-emerald-600" />
+          <div class="text-xs">
+            <span class="font-bold text-slate-800 block">Catat otomatis ke Pengeluaran Kulakan</span>
+            <span class="text-slate-500">Menambah catatan pengeluaran sesuai HPP x jumlah restock.</span>
+          </div>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modal-restock')" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Update Stok</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 3: KONFIGURASI SUPABASE & SKRIP SQL SETUP           -->
+  <!-- ========================================================= -->
+  <div id="modal-supabase" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <i data-lucide="database" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-lg text-slate-900">Integrasi Database Supabase</h3>
+            <p class="text-xs text-slate-500">Hubungkan aplikasi ke PostgreSQL Supabase secara real-time</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modal-supabase')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <!-- Tab Switcher dalam Modal Supabase -->
+      <div class="flex gap-2 border-b border-slate-200 pb-2">
+        <button type="button" onclick="switchSupabaseModalTab('config')" id="sb-tab-btn-config" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white">1. Koneksi API Keys</button>
+        <button type="button" onclick="switchSupabaseModalTab('sql')" id="sb-tab-btn-sql" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">2. Skrip SQL Tabel Supabase</button>
+      </div>
+
+      <!-- Panel 1: Koneksi API Keys -->
+      <div id="sb-panel-config" class="space-y-4">
+        <form onsubmit="saveSupabaseConfig(event)" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Project URL (`SUPABASE_URL`)</label>
+            <input type="url" id="sb-url-input" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Anon Public Key (`SUPABASE_ANON_KEY`)</label>
+            <input type="text" id="sb-key-input" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <button type="button" onclick="disconnectSupabase()" class="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+              Putuskan & Pakai Mode Lokal
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="seedDemoToSupabase()" class="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">
+                Upload Data Demo ke Supabase
+              </button>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">
+                Simpan & Hubungkan
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Panel 2: Skrip SQL Setup Supabase -->
+      <div id="sb-panel-sql" class="hidden space-y-3">
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+          <p class="font-bold">Cara Membuat Tabel di Supabase:</p>
+          <p class="mt-0.5">Buka Dashboard Supabase Anda → masuk ke menu <b>SQL Editor</b> → klik <b>New query</b> → tempel skrip SQL di bawah ini lalu klik <b>Run</b>.</p>
+        </div>
+
+        <div class="relative">
+          <button type="button" onclick="copySupabaseSQL()" class="absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin SQL
+          </button>
+          <pre id="supabase-sql-code" class="bg-slate-900 text-emerald-300 p-4 rounded-xl text-[11px] font-mono overflow-x-auto leading-relaxed max-h-64">-- 1. Tabel Manajemen Stok Produk Sembako
+CREATE TABLE IF NOT EXISTS produk_sembako (
+  id TEXT PRIMARY KEY,
+  sku TEXT NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'Sembako Pokok',
+  unit TEXT DEFAULT 'Pcs',
+  cost NUMERIC NOT NULL DEFAULT 0,
+  price NUMERIC NOT NULL DEFAULT 0,
+  stock INTEGER NOT NULL DEFAULT 0,
+  min_stock INTEGER NOT NULL DEFAULT 5,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. Tabel Transaksi Keuangan (Pemasukan & Pengeluaran)
+CREATE TABLE IF NOT EXISTS transaksi_keuangan (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  time TEXT,
+  type TEXT NOT NULL,
+  category TEXT NOT NULL,
+  amount NUMERIC NOT NULL DEFAULT 0,
+  cogs NUMERIC DEFAULT 0,
+  payment_method TEXT DEFAULT 'Tunai',
+  note TEXT,
+  items JSONB,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3. Tabel Buku Kasbon (Piutang Pelanggan)
+CREATE TABLE IF NOT EXISTS kasbon_pelanggan (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  phone TEXT,
+  items_desc TEXT,
+  amount NUMERIC NOT NULL DEFAULT 0,
+  cogs NUMERIC DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'unpaid',
+  paid_date TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 4. Nonaktifkan RLS agar CRUD langsung berjalan via Anon Key
+ALTER TABLE produk_sembako DISABLE ROW LEVEL SECURITY;
+ALTER TABLE transaksi_keuangan DISABLE ROW LEVEL SECURITY;
+ALTER TABLE kasbon_pelanggan DISABLE ROW LEVEL SECURITY;</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 4: KONFIRMASI HAPUS (DELETE CRUD)                   -->
+  <!-- ========================================================= -->
+  <div id="modal-delete-confirm" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+        <i data-lucide="trash-2" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h3 id="delete-confirm-title" class="font-extrabold text-lg text-slate-900">Hapus Data?</h3>
+        <p id="delete-confirm-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">Data yang dihapus akan hilang permanen dari database.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <button onclick="closeModal('modal-delete-confirm')" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition">Batal</button>
+        <button onclick="executePendingDelete()" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition">Ya, Hapus Permanen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 5: TAMBAH KASBON MANUAL                             -->
+  <!-- ========================================================= -->
+  <div id="modal-kasbon" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">Catat Kasbon Pelanggan</h3>
+        <button onclick="closeModal('modal-kasbon')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveManualKasbon(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Pelanggan *</label>
+          <input type="text" id="kb-name" required placeholder="Contoh: Pak Budi (Warung Kopi)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nomor WhatsApp</label>
+          <input type="tel" id="kb-phone" placeholder="08123456789" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nominal Kasbon (Rp) *</label>
+          <input type="number" id="kb-amount" min="500" required placeholder="50000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan Barang *</label>
+          <input type="text" id="kb-items" required placeholder="Beras 5kg & Minyak 1L" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modal-kasbon')" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600">Simpan Kasbon</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 6: STRUK DIGITAL                                    -->
+  <!-- ========================================================= -->
+  <div id="modal-receipt" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div id="receipt-content" class="bg-slate-50 p-5 rounded-xl border border-dashed border-slate-300 font-mono text-xs text-slate-800 space-y-3"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="copyReceiptText()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">Salin Teks</button>
+        <button onclick="printReceipt()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Cetak Struk</button>
+      </div>
+      <button onclick="closeModal('modal-receipt')" class="w-full py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold">Tutup</button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 7: KONFIRMASI RESET DEMO LOKAL                      -->
+  <!-- ========================================================= -->
+  <div id="modal-reset" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
+      <h3 class="font-extrabold text-lg text-slate-900">Reset Data Demo Lokal?</h3>
+      <p class="text-xs text-slate-500">Data lokal di browser akan dikembalikan ke daftar sembako awal.</p>
+      <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <button onclick="closeModal('modal-reset')" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+        <button onclick="confirmResetDemo()" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Ya, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area Tersembunyi Print -->
+  <div id="print-area" class="hidden"></div>
+
+  <!-- ========================================================= -->
+  <!-- JAVASCRIPT LOGIKA SUPABASE, CRUD & CHARTS                 -->
+  <!-- ========================================================= -->
+  <script>
+    const LOCAL_DATA_KEY = 'berkah_jaya_supabase_fallback_v2';
+    const SUPABASE_CFG_KEY = 'berkah_jaya_supabase_cfg_v2';
+
+    let supabaseClient = null;
+    let isSupabaseConnected = false;
+
+    let appData = { products: [], transactions: [], kasbons: [] };
+    let cart = [];
+    let currentPOSCategory = 'Semua';
+    let currentPaymentMethod = 'Tunai';
+    let currentCashflowFilter = 'all';
+    let lastReceiptData = null;
+    let pendingDeleteCallback = null;
+
+    // Instance Chart.js
+    let cashflowChartInstance = null;
+    let stockCategoryChartInstance = null;
+
+    function formatRupiah(num) {
+      return 'Rp ' + (Number(num) || 0).toLocaleString('id-ID');
+    }
+
+    function getLocalDateStr(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getShortDayLabel(offsetDays) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric' });
+    }
+
+    function getDefaultDemoData() {
+      const today = getLocalDateStr(0);
+      const yesterday = getLocalDateStr(-1);
+      const twoDaysAgo = getLocalDateStr(-2);
+      const threeDaysAgo = getLocalDateStr(-3);
+      return {
+        products: [
+          { id: 'p1', sku: 'SMB-001', name: 'Beras Ramos Setra 5kg', category: 'Sembako Pokok', unit: 'Karung 5kg', cost: 64000, price: 73000, stock: 18, minStock: 5 },
+          { id: 'p2', sku: 'SMB-002', name: 'Minyak Goreng Kita 2L', category: 'Sembako Pokok', unit: 'Pouch 2L', cost: 29000, price: 33500, stock: 24, minStock: 6 },
+          { id: 'p3', sku: 'SMB-003', name: 'Gula Pasir Gulaku 1kg', category: 'Sembako Pokok', unit: 'Bungkus 1kg', cost: 15500, price: 18000, stock: 4, minStock: 8 },
+          { id: 'p4', sku: 'SMB-004', name: 'Telur Ayam Negeri 1kg', category: 'Sembako Pokok', unit: 'Kg', cost: 25000, price: 28500, stock: 15, minStock: 5 },
+          { id: 'p5', sku: 'SMB-005', name: 'Gas LPG 3kg (Isi Ulang)', category: 'Kebutuhan Rumah Tangga', unit: 'Tabung', cost: 18500, price: 22000, stock: 3, minStock: 5 },
+          { id: 'p6', sku: 'SMB-006', name: 'Indomie Goreng (1 Dus/40)', category: 'Minuman & Makanan Instan', unit: 'Dus', cost: 108000, price: 118000, stock: 9, minStock: 3 },
+          { id: 'p7', sku: 'SMB-007', name: 'Indomie Goreng Satuan', category: 'Minuman & Makanan Instan', unit: 'Bungkus', cost: 2700, price: 3500, stock: 65, minStock: 15 },
+          { id: 'p8', sku: 'SMB-008', name: 'Kopi Kapal Api Special 165g', category: 'Minuman & Makanan Instan', unit: 'Bungkus', cost: 13500, price: 16000, stock: 14, minStock: 5 },
+          { id: 'p9', sku: 'SMB-009', name: 'Tepung Terigu Segitiga Biru 1kg', category: 'Sembako Pokok', unit: 'Bungkus 1kg', cost: 11500, price: 14000, stock: 2, minStock: 5 },
+          { id: 'p10', sku: 'SMB-010', name: 'Kecap Manis Bango 520ml', category: 'Sembako Pokok', unit: 'Pouch', cost: 21000, price: 24500, stock: 11, minStock: 4 }
+        ],
+        transactions: [
+          {
+            id: 'TRX-0997', date: threeDaysAgo, time: '14:20', type: 'income', category: 'Penjualan POS',
+            amount: 345000, cogs: 295000, paymentMethod: 'Tunai', note: 'Penjualan Harian Sembako', items: null
+          },
+          {
+            id: 'TRX-0998', date: twoDaysAgo, time: '11:10', type: 'income', category: 'Penjualan POS',
+            amount: 420000, cogs: 360000, paymentMethod: 'QRIS / Transfer', note: 'Penjualan Paket Sembako', items: null
+          },
+          {
+            id: 'TRX-0999', date: twoDaysAgo, time: '16:00', type: 'expense', category: 'Kulakan Barang',
+            amount: 250000, cogs: 0, paymentMethod: 'Tunai', note: 'Kulakan Telur & Minyak', items: null
+          },
+          {
+            id: 'TRX-1000', date: yesterday, time: '15:40', type: 'income', category: 'Penjualan POS',
+            amount: 298000, cogs: 252000, paymentMethod: 'Tunai', note: 'Penjualan Sore', items: null
+          },
+          {
+            id: 'TRX-1001', date: today, time: '08:30', type: 'income', category: 'Penjualan POS',
+            amount: 213000, cogs: 184500, paymentMethod: 'Tunai', note: 'Penjualan Kasir Pagi',
+            items: [{ name: 'Beras Ramos Setra 5kg', qty: 2, price: 73000 }, { name: 'Minyak Goreng Kita 2L', qty: 2, price: 33500 }]
+          },
+          {
+            id: 'TRX-1002', date: today, time: '10:15', type: 'expense', category: 'Operasional Harian',
+            amount: 45000, cogs: 0, paymentMethod: 'Tunai', note: 'Beli Kantong Plastik & Kertas Struk', items: null
+          }
+        ],
+        kasbons: [
+          {
+            id: 'KB-201', date: yesterday, customerName: 'Bu Siti Aminah (RT 04)', phone: '081234567891',
+            itemsDesc: 'Beras Ramos 5kg (1), Minyak Kita 2L (1)', amount: 106500, cogs: 93000, status: 'unpaid', paidDate: null
+          }
+        ]
+      };
+    }
+
+    // Toast & Loader Helpers
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 text-slate-950' : 'bg-brand-dark text-white border border-emerald-400/30';
+      el.className = `${bg} px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 pointer-events-auto transition-all duration-300`;
+      el.innerHTML = `<span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    function setLoader(show, text = 'Menyinkronkan data dengan Supabase...') {
+      const loader = document.getElementById('global-loader');
+      document.getElementById('global-loader-text').textContent = text;
+      loader.classList.toggle('hidden', !show);
+      loader.classList.toggle('flex', show);
+    }
+
+    // =========================================================
+    // INISIALISASI & SINKRONISASI SUPABASE
+    // =========================================================
+    function initSupabaseFromStorage() {
+      try {
+        const rawCfg = localStorage.getItem(SUPABASE_CFG_KEY);
+        if (rawCfg) {
+          const cfg = JSON.parse(rawCfg);
+          if (cfg.url && cfg.key && window.supabase) {
+            supabaseClient = window.supabase.createClient(cfg.url, cfg.key);
+            isSupabaseConnected = true;
+            document.getElementById('sb-url-input').value = cfg.url;
+            document.getElementById('sb-key-input').value = cfg.key;
+          }
+        }
+      } catch (e) {
+        console.error('Error init Supabase:', e);
+        isSupabaseConnected = false;
+      }
+      updateConnectionStatusUI();
+    }
+
+    function updateConnectionStatusUI() {
+      const dot = document.getElementById('db-status-dot');
+      const label = document.getElementById('db-status-label');
+      const dotWrap = document.getElementById('db-status-dot-wrap');
+      const sub = document.getElementById('db-status-sub');
+      const topPill = document.getElementById('topbar-db-pill');
+      const mobBadge = document.getElementById('mobile-db-badge');
+
+      if (isSupabaseConnected) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        dotWrap.className = 'flex items-center gap-2 text-xs font-bold text-emerald-300';
+        label.textContent = 'Terhubung ke Supabase';
+        sub.textContent = 'PostgreSQL Cloud Real-Time';
+        topPill.className = 'px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition flex items-center gap-2';
+        topPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Supabase Cloud Aktif</span>`;
+        mobBadge.textContent = 'Supabase Cloud Aktif';
+        mobBadge.className = 'text-[10px] text-emerald-300 font-semibold';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        dotWrap.className = 'flex items-center gap-2 text-xs font-bold text-amber-300';
+        label.textContent = 'Mode Demo Lokal';
+        sub.textContent = 'Penyimpanan browser (localStorage)';
+        topPill.className = 'px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold transition flex items-center gap-2';
+        topPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Hubungkan Supabase</span>`;
+        mobBadge.textContent = 'Mode Demo Lokal';
+        mobBadge.className = 'text-[10px] text-amber-300 font-semibold';
+      }
+    }
+
+    async function syncFromDataSource(showNotif = false) {
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, 'Memuat data dari Supabase...');
+        try {
+          const [resProd, resTx, resKb] = await Promise.all([
+            supabaseClient.from('produk_sembako').select('*').order('sku', { ascending: true }),
+            supabaseClient.from('transaksi_keuangan').select('*').order('created_at', { ascending: true }),
+            supabaseClient.from('kasbon_pelanggan').select('*').order('created_at', { ascending: true })
+          ]);
+
+          if (resProd.error) throw resProd.error;
+          if (resTx.error) throw resTx.error;
+          if (resKb.error) throw resKb.error;
+
+          appData.products = (resProd.data || []).map(r => ({
+            id: r.id,
+            sku: r.sku,
+            name: r.name,
+            category: r.category,
+            unit: r.unit || 'Pcs',
+            cost: Number(r.cost),
+            price: Number(r.price),
+            stock: Number(r.stock),
+            minStock: Number(r.min_stock ?? 5)
+          }));
+
+          appData.transactions = (resTx.data || []).map(r => ({
+            id: r.id,
+            date: r.date,
+            time: r.time || '',
+            type: r.type,
+            category: r.category,
+            amount: Number(r.amount),
+            cogs: Number(r.cogs || 0),
+            paymentMethod: r.payment_method || 'Tunai',
+            note: r.note || '',
+            items: r.items || null
+          }));
+
+          appData.kasbons = (resKb.data || []).map(r => ({
+            id: r.id,
+            date: r.date,
+            customerName: r.customer_name,
+            phone: r.phone || '',
+            itemsDesc: r.items_desc || '',
+            amount: Number(r.amount),
+            cogs: Number(r.cogs || 0),
+            status: r.status,
+            paidDate: r.paid_date || null
+          }));
+
+          if (showNotif) showToast('Data berhasil disinkronkan dari Supabase!');
+        } catch (err) {
+          console.error('Supabase fetch error:', err);
+          showToast(`Gagal membaca tabel Supabase: ${err.message}. Pastikan skrip SQL sudah dijalankan!`, 'error');
+        } finally {
+          setLoader(false);
+        }
+      } else {
+        try {
+          const raw = localStorage.getItem(LOCAL_DATA_KEY);
+          if (raw) {
+            appData = JSON.parse(raw);
+          } else {
+            appData = getDefaultDemoData();
+            saveLocalFallback();
+          }
+        } catch (e) {
+          appData = getDefaultDemoData();
+        }
+        if (showNotif) showToast('Data lokal dimuat ulang!');
+      }
+      refreshAllViews();
+    }
+
+    function saveLocalFallback() {
+      localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify(appData));
+    }
+
+    async function saveSupabaseConfig(e) {
+      e.preventDefault();
+      const url = document.getElementById('sb-url-input').value.trim();
+      const key = document.getElementById('sb-key-input').value.trim();
+      if (!url || !key) {
+        showToast('Masukkan Project URL dan Anon Key Supabase!', 'warning');
+        return;
+      }
+      try {
+        supabaseClient = window.supabase.createClient(url, key);
+        localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url, key }));
+        isSupabaseConnected = true;
+        updateConnectionStatusUI();
+        closeModal('modal-supabase');
+        await syncFromDataSource(true);
+      } catch (err) {
+        showToast('URL atau Key Supabase tidak valid: ' + err.message, 'error');
+      }
+    }
+
+    function disconnectSupabase() {
+      localStorage.removeItem(SUPABASE_CFG_KEY);
+      supabaseClient = null;
+      isSupabaseConnected = false;
+      updateConnectionStatusUI();
+      closeModal('modal-supabase');
+      syncFromDataSource(false);
+      showToast('Koneksi Supabase diputus. Beralih ke Mode Demo Lokal.');
+    }
+
+    async function seedDemoToSupabase() {
+      if (!isSupabaseConnected || !supabaseClient) {
+        showToast('Simpan & hubungkan URL + Anon Key terlebih dahulu!', 'warning');
+        return;
+      }
+      setLoader(true, 'Mengunggah data demo sembako ke Supabase...');
+      try {
+        const demo = getDefaultDemoData();
+        const prodPayload = demo.products.map(p => ({
+          id: p.id, sku: p.sku, name: p.name, category: p.category, unit: p.unit,
+          cost: p.cost, price: p.price, stock: p.stock, min_stock: p.minStock
+        }));
+        const txPayload = demo.transactions.map(t => ({
+          id: t.id, date: t.date, time: t.time, type: t.type, category: t.category,
+          amount: t.amount, cogs: t.cogs, payment_method: t.paymentMethod, note: t.note, items: t.items
+        }));
+        const kbPayload = demo.kasbons.map(k => ({
+          id: k.id, date: k.date, customer_name: k.customerName, phone: k.phone,
+          items_desc: k.itemsDesc, amount: k.amount, cogs: k.cogs, status: k.status, paid_date: k.paidDate
+        }));
+
+        const r1 = await supabaseClient.from('produk_sembako').upsert(prodPayload);
+        if (r1.error) throw r1.error;
+        const r2 = await supabaseClient.from('transaksi_keuangan').upsert(txPayload);
+        if (r2.error) throw r2.error;
+        const r3 = await supabaseClient.from('kasbon_pelanggan').upsert(kbPayload);
+        if (r3.error) throw r3.error;
+
+        await syncFromDataSource(false);
+        showToast('10 Produk sembako & data demo berhasil di-upload ke Supabase!');
+      } catch (err) {
+        showToast('Gagal upload data demo: ' + err.message, 'error');
+      } finally {
+        setLoader(false);
+      }
+    }
+
+    function copySupabaseSQL() {
+      const code = document.getElementById('supabase-sql-code').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Skrip SQL berhasil disalin! Tempel di SQL Editor Supabase.');
+    }
+
+    // =========================================================
+    // CRUD MANAJEMEN STOK PRODUK (CREATE, READ, UPDATE, DELETE)
+    // =========================================================
+    function renderStockTable() {
+      const kw = (document.getElementById('stock-search')?.value || '').toLowerCase();
+      const catFilter = document.getElementById('stock-filter-category')?.value || 'all';
+      const stFilter = document.getElementById('stock-filter-status')?.value || 'all';
+
+      const totalSku = appData.products.length;
+      const totalUnits = appData.products.reduce((s, p) => s + p.stock, 0);
+      const totalAsset = appData.products.reduce((s, p) => s + (p.cost * p.stock), 0);
+      const lowCount = appData.products.filter(p => p.stock <= p.minStock).length;
+
+      document.getElementById('stat-total-sku').textContent = `${totalSku} SKU`;
+      document.getElementById('stat-total-units').textContent = `${totalUnits} Unit`;
+      document.getElementById('stat-stock-asset').textContent = formatRupiah(totalAsset);
+      document.getElementById('stat-low-stock-count').textContent = `${lowCount} Item`;
+
+      const filtered = appData.products.filter(p => {
+        const matchKw = p.name.toLowerCase().includes(kw) || p.sku.toLowerCase().includes(kw);
+        const matchCat = catFilter === 'all' || p.category === catFilter;
+        const isLow = p.stock <= p.minStock;
+        const matchSt = stFilter === 'all' ? true : stFilter === 'low' ? isLow : !isLow;
+        return matchKw && matchCat && matchSt;
+      });
+
+      const tbody = document.getElementById('stock-table-body');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400 text-xs">Tidak ada produk sembako yang ditemukan. Klik <b>+ Tambah Produk Baru</b> untuk mengisi stok.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(p => {
+        const margin = p.price - p.cost;
+        const marginPct = p.price > 0 ? Math.round((margin / p.price) * 100) : 0;
+        const statusBadge = p.stock === 0
+          ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Habis</span>`
+          : p.stock <= p.minStock
+          ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Menipis</span>`
+          : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Aman</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-4 font-mono text-xs font-bold text-slate-500">${p.sku}</td>
+            <td class="py-3.5 px-4">
+              <p class="font-bold text-slate-900">${p.name}</p>
+              <p class="text-[11px] text-slate-400">${p.unit || 'Pcs'}</p>
+            </td>
+            <td class="py-3.5 px-4 text-xs text-slate-600">${p.category}</td>
+            <td class="py-3.5 px-4 text-right text-xs text-slate-600">${formatRupiah(p.cost)}</td>
+            <td class="py-3.5 px-4 text-right font-bold text-slate-900">${formatRupiah(p.price)}</td>
+            <td class="py-3.5 px-4 text-right text-xs font-semibold text-emerald-700">${formatRupiah(margin)} (${marginPct}%)</td>
+            <td class="py-3.5 px-4 text-center font-extrabold text-slate-900">${p.stock}</td>
+            <td class="py-3.5 px-4 text-center">${statusBadge}</td>
+            <td class="py-3.5 px-4 text-center">
+              <div class="flex items-center justify-center gap-1.5">
+                <button onclick="openRestockModal('${p.id}')" title="Tambah Stok Cepat" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition">
+                  + Stok
+                </button>
+                <button onclick="openProductModal('${p.id}')" title="Edit Produk" class="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-500 text-slate-600 hover:text-white transition">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="promptDeleteProduct('${p.id}')" title="Hapus Produk" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function openProductModal(prodId = null) {
+      const titleEl = document.getElementById('modal-product-title');
+      const delBtn = document.getElementById('btn-delete-prod-modal');
+      if (prodId) {
+        const p = appData.products.find(item => item.id === prodId);
+        if (!p) return;
+        titleEl.textContent = 'Edit Data Produk Sembako';
+        delBtn.classList.remove('hidden');
+        document.getElementById('prod-id').value = p.id;
+        document.getElementById('prod-sku').value = p.sku;
+        document.getElementById('prod-name').value = p.name;
+        document.getElementById('prod-category').value = p.category;
+        document.getElementById('prod-unit').value = p.unit || 'Pcs';
+        document.getElementById('prod-cost').value = p.cost;
+        document.getElementById('prod-price').value = p.price;
+        document.getElementById('prod-stock').value = p.stock;
+        document.getElementById('prod-min-stock').value = p.minStock;
+      } else {
+        titleEl.textContent = 'Tambah Produk Sembako Baru';
+        delBtn.classList.add('hidden');
+        document.getElementById('prod-id').value = '';
+        document.getElementById('prod-sku').value = 'SMB-' + String(appData.products.length + 1).padStart(3, '0');
+        document.getElementById('prod-name').value = '';
+        document.getElementById('prod-category').value = 'Sembako Pokok';
+        document.getElementById('prod-unit').value = 'Pcs / Bungkus';
+        document.getElementById('prod-cost').value = '';
+        document.getElementById('prod-price').value = '';
+        document.getElementById('prod-stock').value = '';
+        document.getElementById('prod-min-stock').value = 5;
+      }
+      openModal('modal-product');
+      lucide.createIcons();
+    }
+
+    async function saveProduct(e) {
+      e.preventDefault();
+      const existingId = document.getElementById('prod-id').value;
+      const prodObj = {
+        id: existingId || ('p-' + Date.now()),
+        sku: document.getElementById('prod-sku').value.trim().toUpperCase(),
+        name: document.getElementById('prod-name').value.trim(),
+        category: document.getElementById('prod-category').value,
+        unit: document.getElementById('prod-unit').value.trim() || 'Pcs',
+        cost: Number(document.getElementById('prod-cost').value),
+        price: Number(document.getElementById('prod-price').value),
+        stock: Number(document.getElementById('prod-stock').value),
+        minStock: Number(document.getElementById('prod-min-stock').value)
+      };
+
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, existingId ? 'Memperbarui produk di Supabase...' : 'Menambahkan produk ke Supabase...');
+        try {
+          const dbRow = {
+            id: prodObj.id,
+            sku: prodObj.sku,
+            name: prodObj.name,
+            category: prodObj.category,
+            unit: prodObj.unit,
+            cost: prodObj.cost,
+            price: prodObj.price,
+            stock: prodObj.stock,
+            min_stock: prodObj.minStock
+          };
+          const { error } = existingId
+            ? await supabaseClient.from('produk_sembako').update(dbRow).eq('id', existingId)
+            : await supabaseClient.from('produk_sembako').insert([dbRow]);
+          if (error) throw error;
+          await syncFromDataSource(false);
+        } catch (err) {
+          setLoader(false);
+          showToast('Gagal menyimpan ke Supabase: ' + err.message, 'error');
+          return;
+        }
+        setLoader(false);
+      } else {
+        if (existingId) {
+          const idx = appData.products.findIndex(p => p.id === existingId);
+          if (idx !== -1) appData.products[idx] = prodObj;
+        } else {
+          appData.products.push(prodObj);
+        }
+        saveLocalFallback();
+        refreshAllViews();
+      }
+
+      closeModal('modal-product');
+      showToast(existingId ? `Produk "${prodObj.name}" berhasil diperbarui!` : `Produk "${prodObj.name}" berhasil ditambahkan!`);
+    }
+
+    function deleteProductFromModal() {
+      const id = document.getElementById('prod-id').value;
+      if (!id) return;
+      closeModal('modal-product');
+      promptDeleteProduct(id);
+    }
+
+    function promptDeleteProduct(prodId) {
+      const p = appData.products.find(item => item.id === prodId);
+      if (!p) return;
+      openDeleteConfirm(
+        'Hapus Produk Sembako?',
+        `Produk "${p.name}" (${p.sku}) akan dihapus permanen dari ${isSupabaseConnected ? 'database Supabase' : 'penyimpanan lokal'}.`,
+        async () => {
+          if (isSupabaseConnected && supabaseClient) {
+            setLoader(true, 'Menghapus produk dari Supabase...');
+            try {
+              const { error } = await supabaseClient.from('produk_sembako').delete().eq('id', prodId);
+              if (error) throw error;
+              await syncFromDataSource(false);
+            } catch (err) {
+              setLoader(false);
+              showToast('Gagal menghapus di Supabase: ' + err.message, 'error');
+              return;
+            }
+            setLoader(false);
+          } else {
+            appData.products = appData.products.filter(item => item.id !== prodId);
+            saveLocalFallback();
+            refreshAllViews();
+          }
+          cart = cart.filter(c => c.productId !== prodId);
+          showToast(`Produk "${p.name}" berhasil dihapus!`);
+        }
+      );
+    }
+
+    function openRestockModal(prodId) {
+      const p = appData.products.find(item => item.id === prodId);
+      if (!p) return;
+      document.getElementById('restock-prod-id').value = p.id;
+      document.getElementById('restock-prod-name').textContent = `${p.name} (${p.sku})`;
+      document.getElementById('restock-prod-info').textContent = `Stok saat ini: ${p.stock} • Harga Modal: ${formatRupiah(p.cost)}`;
+      document.getElementById('restock-qty').value = 10;
+      openModal('modal-restock');
+    }
+
+    async function processRestock(e) {
+      e.preventDefault();
+      const prodId = document.getElementById('restock-prod-id').value;
+      const addQty = Number(document.getElementById('restock-qty').value);
+      const recordExp = document.getElementById('restock-record-expense').checked;
+      const prod = appData.products.find(p => p.id === prodId);
+      if (!prod || addQty <= 0) return;
+
+      const newStock = prod.stock + addQty;
+      const newTx = recordExp ? {
+        id: 'TRX-' + Date.now(),
+        date: getLocalDateStr(0),
+        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        type: 'expense',
+        category: 'Kulakan Barang',
+        amount: prod.cost * addQty,
+        cogs: 0,
+        paymentMethod: 'Tunai',
+        note: `Restock ${prod.name} (+${addQty})`,
+        items: null
+      } : null;
+
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, 'Memperbarui stok di Supabase...');
+        try {
+          const { error } = await supabaseClient.from('produk_sembako').update({ stock: newStock }).eq('id', prodId);
+          if (error) throw error;
+          if (newTx) {
+            const { error: txErr } = await supabaseClient.from('transaksi_keuangan').insert([{
+              id: newTx.id, date: newTx.date, time: newTx.time, type: newTx.type, category: newTx.category,
+              amount: newTx.amount, cogs: 0, payment_method: newTx.paymentMethod, note: newTx.note, items: null
+            }]);
+            if (txErr) throw txErr;
+          }
+          await syncFromDataSource(false);
+        } catch (err) {
+          setLoader(false);
+          showToast('Gagal update stok di Supabase: ' + err.message, 'error');
+          return;
+        }
+        setLoader(false);
+      } else {
+        prod.stock = newStock;
+        if (newTx) appData.transactions.push(newTx);
+        saveLocalFallback();
+        refreshAllViews();
+      }
+
+      closeModal('modal-restock');
+      showToast(`Stok ${prod.name} berhasil ditambah +${addQty}!`);
+    }
+
+    // =========================================================
+    // KASIR / PENJUALAN (POS)
+    // =========================================================
+    function setPOSCategory(cat) {
+      currentPOSCategory = cat;
+      document.querySelectorAll('.pos-cat-btn').forEach(btn => {
+        btn.className = btn.textContent.trim() === cat
+          ? 'pos-cat-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white'
+          : 'pos-cat-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200';
+      });
+      renderPOSProducts();
+    }
+
+    function renderPOSProducts() {
+      const kw = (document.getElementById('pos-search')?.value || '').toLowerCase();
+      const list = appData.products.filter(p => (currentPOSCategory === 'Semua' || p.category === currentPOSCategory) && (p.name.toLowerCase().includes(kw) || p.sku.toLowerCase().includes(kw)));
+      const grid = document.getElementById('pos-product-grid');
+
+      grid.innerHTML = list.map(p => {
+        const out = p.stock <= 0;
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between ${out ? 'opacity-60' : ''}">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-bold text-slate-400">${p.sku}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${out ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'}">Stok: ${p.stock}</span>
+              </div>
+              <h4 class="font-bold text-sm text-slate-900 mb-2">${p.name}</h4>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+              <span class="font-extrabold text-sm text-emerald-700">${formatRupiah(p.price)}</span>
+              <button onclick="addToCart('${p.id}')" ${out ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold ${out ? 'bg-slate-200 text-slate-400' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">+ Tambah</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToCart(id) {
+      const p = appData.products.find(x => x.id === id);
+      if (!p || p.stock <= 0) return;
+      const ex = cart.find(c => c.productId === id);
+      if (ex) {
+        if (ex.qty >= p.stock) return showToast(`Stok ${p.name} tersisa ${p.stock}`, 'warning');
+        ex.qty++;
+      } else {
+        cart.push({ productId: p.id, name: p.name, price: p.price, cost: p.cost, qty: 1 });
+      }
+      renderCart();
+    }
+
+    function updateCartQty(id, delta) {
+      const idx = cart.findIndex(c => c.productId === id);
+      if (idx === -1) return;
+      const p = appData.products.find(x => x.id === id);
+      const nq = cart[idx].qty + delta;
+      if (nq <= 0) cart.splice(idx, 1);
+      else if (p && nq > p.stock) return showToast(`Maksimal stok ${p.stock}`, 'warning');
+      else cart[idx].qty = nq;
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      document.getElementById('pos-cash-received').value = '';
+      renderCart();
+    }
+
+    function renderCart() {
+      const el = document.getElementById('pos-cart-items');
+      if (cart.length === 0) {
+        el.innerHTML = `<p class="py-8 text-center text-xs text-slate-400">Keranjang masih kosong</p>`;
+        document.getElementById('pos-total-qty').textContent = '0 barang';
+        document.getElementById('pos-total-amount').textContent = 'Rp 0';
+        calculateChange();
+        return;
+      }
+      let qty = 0, total = 0;
+      el.innerHTML = cart.map(c => {
+        qty += c.qty; total += c.price * c.qty;
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-900 truncate">${c.name}</p>
+              <p class="text-[11px] text-slate-500">${formatRupiah(c.price)} x ${c.qty}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="updateCartQty('${c.productId}', -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 text-xs font-bold">-</button>
+              <span class="w-5 text-center text-xs font-extrabold">${c.qty}</span>
+              <button onclick="updateCartQty('${c.productId}', 1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 text-xs font-bold">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('pos-total-qty').textContent = `${qty} barang`;
+      document.getElementById('pos-total-amount').textContent = formatRupiah(total);
+      calculateChange();
+    }
+
+    function getCartTotal() { return cart.reduce((s, c) => s + (c.price * c.qty), 0); }
+
+    function setPaymentMethod(method) {
+      currentPaymentMethod = method;
+      const map = { 'Tunai': 'pay-btn-Tunai', 'QRIS / Transfer': 'pay-btn-QRIS', 'Kasbon': 'pay-btn-Kasbon' };
+      document.querySelectorAll('.pay-method-btn').forEach(b => b.className = 'pay-method-btn py-2 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold');
+      document.getElementById(map[method]).className = 'pay-method-btn py-2 px-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 text-xs font-bold';
+      document.getElementById('panel-pay-tunai').classList.toggle('hidden', method !== 'Tunai');
+      document.getElementById('panel-pay-qris').classList.toggle('hidden', method !== 'QRIS / Transfer');
+      document.getElementById('panel-pay-kasbon').classList.toggle('hidden', method !== 'Kasbon');
+    }
+
+    function setQuickCash(v) {
+      document.getElementById('pos-cash-received').value = v === 'exact' ? getCartTotal() : v;
+      calculateChange();
+    }
+
+    function calculateChange() {
+      const total = getCartTotal();
+      const rec = Number(document.getElementById('pos-cash-received')?.value || 0);
+      const el = document.getElementById('pos-cash-change');
+      const diff = rec - total;
+      if (rec === 0 && total > 0) { el.textContent = 'Rp 0'; el.className = 'text-sm font-extrabold text-slate-900'; }
+      else if (diff < 0) { el.textContent = `Kurang ${formatRupiah(Math.abs(diff))}`; el.className = 'text-xs font-extrabold text-rose-600'; }
+      else { el.textContent = formatRupiah(diff); el.className = 'text-sm font-extrabold text-emerald-700'; }
+    }
+
+    async function processCheckout() {
+      if (cart.length === 0) return showToast('Keranjang belanja kosong!', 'warning');
+      const totalAmount = getCartTotal();
+      const totalCOGS = cart.reduce((s, c) => s + (c.cost * c.qty), 0);
+      const today = getLocalDateStr(0);
+      const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+      let cashReceived = totalAmount, cashChange = 0, kasbonCust = '', kasbonPhone = '';
+      if (currentPaymentMethod === 'Tunai') {
+        const inp = Number(document.getElementById('pos-cash-received').value || 0);
+        if (inp > 0 && inp < totalAmount) return showToast('Uang diterima kurang!', 'error');
+        cashReceived = inp > 0 ? inp : totalAmount;
+        cashChange = cashReceived - totalAmount;
+      } else if (currentPaymentMethod === 'Kasbon') {
+        kasbonCust = document.getElementById('pos-kasbon-name').value.trim();
+        kasbonPhone = document.getElementById('pos-kasbon-phone').value.trim();
+        if (!kasbonCust) return showToast('Isi nama pelanggan kasbon!', 'warning');
+      }
+
+      const txId = 'TRX-' + Date.now();
+      const itemsCopy = cart.map(c => ({ name: c.name, qty: c.qty, price: c.price }));
+
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, 'Menyimpan transaksi & memotong stok di Supabase...');
+        try {
+          for (const item of cart) {
+            const p = appData.products.find(x => x.id === item.productId);
+            if (p) {
+              const { error } = await supabaseClient.from('produk_sembako').update({ stock: Math.max(0, p.stock - item.qty) }).eq('id', p.id);
+              if (error) throw error;
+            }
+          }
+          if (currentPaymentMethod === 'Kasbon') {
+            const { error } = await supabaseClient.from('kasbon_pelanggan').insert([{
+              id: 'KB-' + Date.now(), date: today, customer_name: kasbonCust, phone: kasbonPhone,
+              items_desc: cart.map(c => `${c.name} (${c.qty})`).join(', '),
+              amount: totalAmount, cogs: totalCOGS, status: 'unpaid', paid_date: null
+            }]);
+            if (error) throw error;
+          } else {
+            const { error } = await supabaseClient.from('transaksi_keuangan').insert([{
+              id: txId, date: today, time: nowTime, type: 'income', category: 'Penjualan POS',
+              amount: totalAmount, cogs: totalCOGS, payment_method: currentPaymentMethod,
+              note: `Penjualan Kasir (${cart.length} item)`, items: itemsCopy
+            }]);
+            if (error) throw error;
+          }
+          await syncFromDataSource(false);
+        } catch (err) {
+          setLoader(false);
+          showToast('Error Supabase saat checkout: ' + err.message, 'error');
+          return;
+        }
+        setLoader(false);
+      } else {
+        cart.forEach(item => {
+          const p = appData.products.find(x => x.id === item.productId);
+          if (p) p.stock = Math.max(0, p.stock - item.qty);
+        });
+        if (currentPaymentMethod === 'Kasbon') {
+          appData.kasbons.push({
+            id: 'KB-' + Date.now(), date: today, customerName: kasbonCust, phone: kasbonPhone,
+            itemsDesc: cart.map(c => `${c.name} (${c.qty})`).join(', '),
+            amount: totalAmount, cogs: totalCOGS, status: 'unpaid', paidDate: null
+          });
+        } else {
+          appData.transactions.push({
+            id: txId, date: today, time: nowTime, type: 'income', category: 'Penjualan POS',
+            amount: totalAmount, cogs: totalCOGS, paymentMethod: currentPaymentMethod,
+            note: `Penjualan Kasir (${cart.length} item)`, items: itemsCopy
+          });
+        }
+        saveLocalFallback();
+        refreshAllViews();
+      }
+
+      lastReceiptData = { id: txId, date: today, time: nowTime, items: itemsCopy, totalAmount, paymentMethod: currentPaymentMethod, cashReceived, cashChange, kasbonCust };
+      document.getElementById('receipt-content').innerHTML = `
+        <div class="text-center border-b border-dashed border-slate-300 pb-2">
+          <p class="font-extrabold text-sm">TOKO SEMBAKO BERKAH JAYA</p>
+          <p class="text-[10px] text-slate-400">${txId} • ${today} ${nowTime}</p>
+        </div>
+        <div class="space-y-1 border-b border-dashed border-slate-300 pb-2">
+          ${itemsCopy.map(i => `<div class="flex justify-between"><span>${i.name} x${i.qty}</span><span>${formatRupiah(i.price * i.qty)}</span></div>`).join('')}
+        </div>
+        <div class="flex justify-between font-extrabold text-sm"><span>TOTAL</span><span>${formatRupiah(totalAmount)}</span></div>
+        <div class="flex justify-between text-[11px]"><span>Metode</span><span>${currentPaymentMethod}</span></div>
+      `;
+      openModal('modal-receipt');
+      clearCart();
+      document.getElementById('pos-kasbon-name').value = '';
+      document.getElementById('pos-kasbon-phone').value = '';
+      showToast('Transaksi berhasil disimpan!');
+    }
+
+    function copyReceiptText() {
+      if (!lastReceiptData) return;
+      const txt = `TOKO SEMBAKO BERKAH JAYA\n${lastReceiptData.id} (${lastReceiptData.date})\n` +
+        lastReceiptData.items.map(i => `- ${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`).join('\n') +
+        `\nTOTAL: ${formatRupiah(lastReceiptData.totalAmount)} (${lastReceiptData.paymentMethod})`;
+      const ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+      showToast('Struk disalin!');
+    }
+
+    function printReceipt() {
+      const pa = document.getElementById('print-area');
+      pa.innerHTML = `<div style="max-width:300px;margin:0 auto;font-family:monospace;">${document.getElementById('receipt-content').innerHTML}</div>`;
+      pa.classList.remove('hidden');
+      window.print();
+      pa.classList.add('hidden');
+    }
+
+    // =========================================================
+    // DASHBOARD RINGKASAN & RENDER GRAFIK (CHART.JS)
+    // =========================================================
+    function renderDashboardCharts() {
+      const trendCanvas = document.getElementById('cashflowTrendChart');
+      const catCanvas = document.getElementById('stockCategoryChart');
+      if (!trendCanvas || !catCanvas || typeof Chart === 'undefined') return;
+
+      // 1. Data 7 Hari Terakhir (Bar Chart Pemasukan vs Pengeluaran)
+      const labels7d = [];
+      const income7d = [];
+      const expense7d = [];
+
+      for (let i = -6; i <= 0; i++) {
+        const dStr = getLocalDateStr(i);
+        labels7d.push(getShortDayLabel(i));
+
+        const dayInc = appData.transactions
+          .filter(t => t.date === dStr && t.type === 'income')
+          .reduce((sum, t) => sum + t.amount, 0);
+        const dayExp = appData.transactions
+          .filter(t => t.date === dStr && t.type === 'expense')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        income7d.push(dayInc);
+        expense7d.push(dayExp);
+      }
+
+      if (cashflowChartInstance) cashflowChartInstance.destroy();
+      cashflowChartInstance = new Chart(trendCanvas, {
+        type: 'bar',
+        data: {
+          labels: labels7d,
+          datasets: [
+            {
+              label: 'Pemasukan (Rp)',
+              data: income7d,
+              backgroundColor: '#059669',
+              borderRadius: 6,
+              barPercentage: 0.65,
+              categoryPercentage: 0.7
+            },
+            {
+              label: 'Pengeluaran (Rp)',
+              data: expense7d,
+              backgroundColor: '#F43F5E',
+              borderRadius: 6,
+              barPercentage: 0.65,
+              categoryPercentage: 0.7
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: { font: { family: 'Plus Jakarta Sans', size: 11, weight: 'bold' }, usePointStyle: true, boxWidth: 8 }
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${formatRupiah(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { font: { family: 'Plus Jakarta Sans', size: 11 } }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { family: 'Plus Jakarta Sans', size: 10 },
+                callback: (val) => val >= 1000 ? 'Rp ' + (val / 1000) + 'rb' : 'Rp ' + val
+              }
+            }
+          }
+        }
+      });
+
+      // 2. Data Nilai Aset Stok per Kategori (Doughnut Chart)
+      const catTotals = {};
+      appData.products.forEach(p => {
+        const assetVal = p.cost * p.stock;
+        catTotals[p.category] = (catTotals[p.category] || 0) + assetVal;
+      });
+
+      const catLabels = Object.keys(catTotals);
+      const catValues = Object.values(catTotals);
+
+      if (stockCategoryChartInstance) stockCategoryChartInstance.destroy();
+      stockCategoryChartInstance = new Chart(catCanvas, {
+        type: 'doughnut',
+        data: {
+          labels: catLabels.length ? catLabels : ['Belum Ada Stok'],
+          datasets: [{
+            data: catValues.length ? catValues : [1],
+            backgroundColor: catValues.length ? ['#059669', '#D97706', '#0284C7', '#7C3AED'] : ['#e2e8f0'],
+            borderWidth: 2,
+            borderColor: '#ffffff',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }, padding: 14, usePointStyle: true, boxWidth: 8 }
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => catValues.length ? ` ${ctx.label}: ${formatRupiah(ctx.parsed)}` : ' Kosong'
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderDashboard() {
+      const today = getLocalDateStr(0);
+      const incToday = appData.transactions.filter(t => t.type === 'income' && t.date === today);
+      const expToday = appData.transactions.filter(t => t.type === 'expense' && t.date === today);
+
+      let sales = 0, cogs = 0, otherInc = 0, opExp = 0;
+      appData.transactions.forEach(t => {
+        if (t.type === 'income') {
+          if (t.category === 'Penjualan POS') { sales += t.amount; cogs += (t.cogs || 0); }
+          else otherInc += t.amount;
+        } else if (t.category !== 'Kulakan Barang') {
+          opExp += t.amount;
+        }
+      });
+
+      const unpaidKb = appData.kasbons.filter(k => k.status === 'unpaid');
+      document.getElementById('kpi-income-today').textContent = formatRupiah(incToday.reduce((s, t) => s + t.amount, 0));
+      document.getElementById('kpi-tx-count').textContent = `${incToday.length} transaksi masuk hari ini`;
+      document.getElementById('kpi-expense-today').textContent = formatRupiah(expToday.reduce((s, t) => s + t.amount, 0));
+      document.getElementById('kpi-profit-total').textContent = formatRupiah((sales - cogs) + otherInc - opExp);
+      document.getElementById('kpi-kasbon-total').textContent = formatRupiah(unpaidKb.reduce((s, k) => s + k.amount, 0));
+      document.getElementById('kpi-kasbon-count').textContent = `${unpaidKb.length} pelanggan belum lunas`;
+
+      // Render Grafik Dashboard
+      renderDashboardCharts();
+
+      const lows = appData.products.filter(p => p.stock <= p.minStock);
+      document.getElementById('dashboard-low-stock-list').innerHTML = lows.length === 0
+        ? `<p class="text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl font-semibold">Semua stok sembako aman!</p>`
+        : lows.slice(0, 5).map(p => `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-amber-50 border border-amber-200/70">
+            <div><p class="text-xs font-bold text-slate-900">${p.name}</p><p class="text-[11px] text-slate-500">Sisa: ${p.stock} (Min: ${p.minStock})</p></div>
+            <button onclick="openRestockModal('${p.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">+ Stok</button>
+          </div>
+        `).join('');
+
+      const recent = [...appData.transactions].reverse().slice(0, 5);
+      document.getElementById('dashboard-recent-tx-list').innerHTML = recent.map(t => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <div class="truncate"><p class="text-xs font-bold text-slate-900 truncate">${t.note}</p><p class="text-[11px] text-slate-500">${t.date} • ${t.category}</p></div>
+          <span class="text-xs font-extrabold ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'} ${formatRupiah(t.amount)}</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================
+    // PEMASUKAN & PENGELUARAN
+    // =========================================================
+    function updateCashflowCategories() {
+      const type = document.querySelector('input[name="cf-type"]:checked')?.value || 'expense';
+      document.getElementById('cf-category').innerHTML = type === 'expense'
+        ? `<option value="Kulakan Barang">Kulakan Barang</option><option value="Listrik, Air & Internet">Listrik, Air & Internet</option><option value="Gaji Karyawan">Gaji Karyawan</option><option value="Operasional Harian">Operasional Harian</option>`
+        : `<option value="Pemasukan Lainnya">Pemasukan Lainnya</option><option value="Penjualan Grosir Manual">Penjualan Grosir Manual</option>`;
+    }
+
+    async function handleAddManualCashflow(e) {
+      e.preventDefault();
+      const tx = {
+        id: 'TRX-' + Date.now(),
+        date: document.getElementById('cf-date').value,
+        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        type: document.querySelector('input[name="cf-type"]:checked').value,
+        category: document.getElementById('cf-category').value,
+        amount: Number(document.getElementById('cf-amount').value),
+        cogs: 0,
+        paymentMethod: 'Tunai',
+        note: document.getElementById('cf-note').value.trim(),
+        items: null
+      };
+
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, 'Menyimpan catatan kas ke Supabase...');
+        try {
+          const { error } = await supabaseClient.from('transaksi_keuangan').insert([{
+            id: tx.id, date: tx.date, time: tx.time, type: tx.type, category: tx.category,
+            amount: tx.amount, cogs: 0, payment_method: tx.paymentMethod, note: tx.note, items: null
+          }]);
+          if (error) throw error;
+          await syncFromDataSource(false);
+        } catch (err) {
+          setLoader(false);
+          return showToast('Gagal menyimpan ke Supabase: ' + err.message, 'error');
+        }
+        setLoader(false);
+      } else {
+        appData.transactions.push(tx);
+        saveLocalFallback();
+        refreshAllViews();
+      }
+      document.getElementById('cf-amount').value = '';
+      document.getElementById('cf-note').value = '';
+      showToast('Catatan arus kas disimpan!');
+    }
+
+    function setCashflowFilter(f) {
+      currentCashflowFilter = f;
+      const map = { all: 'Semua', income: 'Pemasukan', expense: 'Pengeluaran' };
+      document.querySelectorAll('.cf-filter-btn').forEach(b => {
+        b.className = b.textContent.trim() === map[f] ? 'cf-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white' : 'cf-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600';
+      });
+      renderCashflowTable();
+    }
+
+    function renderCashflowTable() {
+      const kw = (document.getElementById('cf-search')?.value || '').toLowerCase();
+      const list = [...appData.transactions].reverse().filter(t => (currentCashflowFilter === 'all' || t.type === currentCashflowFilter) && (t.note.toLowerCase().includes(kw) || t.category.toLowerCase().includes(kw)));
+      const tbody = document.getElementById('cashflow-table-body');
+      tbody.innerHTML = list.length === 0
+        ? `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-400">Belum ada catatan transaksi.</td></tr>`
+        : list.map(t => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 text-xs font-semibold text-slate-600">${t.date}</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${t.type === 'income' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${t.category}</span></td>
+            <td class="py-3 px-4 text-xs sm:text-sm font-semibold text-slate-800">${t.note}</td>
+            <td class="py-3 px-4 text-right font-extrabold ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'} ${formatRupiah(t.amount)}</td>
+            <td class="py-3 px-4 text-center">
+              <button onclick="promptDeleteTransaction('${t.id}')" title="Hapus Transaksi" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      lucide.createIcons();
+    }
+
+    function promptDeleteTransaction(txId) {
+      const tx = appData.transactions.find(x => x.id === txId);
+      if (!tx) return;
+      openDeleteConfirm('Hapus Catatan Transaksi?', `Transaksi "${tx.note}" (${formatRupiah(tx.amount)}) akan dihapus permanen.`, async () => {
+        if (isSupabaseConnected && supabaseClient) {
+          setLoader(true, 'Menghapus transaksi dari Supabase...');
+          try {
+            const { error } = await supabaseClient.from('transaksi_keuangan').delete().eq('id', txId);
+            if (error) throw error;
+            await syncFromDataSource(false);
+          } catch (err) {
+            setLoader(false);
+            return showToast('Gagal menghapus di Supabase: ' + err.message, 'error');
+          }
+          setLoader(false);
+        } else {
+          appData.transactions = appData.transactions.filter(x => x.id !== txId);
+          saveLocalFallback();
+          refreshAllViews();
+        }
+        showToast('Catatan transaksi dihapus!');
+      });
+    }
+
+    // =========================================================
+    // BUKU KASBON
+    // =========================================================
+    function renderKasbonTable() {
+      const unpaid = appData.kasbons.filter(k => k.status === 'unpaid').reduce((s, k) => s + k.amount, 0);
+      const paid = appData.kasbons.filter(k => k.status === 'paid').reduce((s, k) => s + k.amount, 0);
+      document.getElementById('kasbon-summary-unpaid').textContent = formatRupiah(unpaid);
+      document.getElementById('kasbon-summary-paid').textContent = formatRupiah(paid);
+
+      const tbody = document.getElementById('kasbon-table-body');
+      const list = [...appData.kasbons].reverse();
+      tbody.innerHTML = list.length === 0
+        ? `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Belum ada data kasbon pelanggan.</td></tr>`
+        : list.map(k => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3.5 px-4 text-xs text-slate-600">${k.date}</td>
+            <td class="py-3.5 px-4"><p class="font-bold text-slate-900">${k.customerName}</p><p class="text-[11px] text-slate-500">${k.phone || '-'}</p></td>
+            <td class="py-3.5 px-4 text-xs text-slate-600">${k.itemsDesc}</td>
+            <td class="py-3.5 px-4 text-right font-extrabold text-slate-900">${formatRupiah(k.amount)}</td>
+            <td class="py-3.5 px-4 text-center">
+              ${k.status === 'paid'
+                ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Lunas (${k.paidDate})</span>`
+                : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Belum Lunas</span>`}
+            </td>
+            <td class="py-3.5 px-4 text-center">
+              <div class="flex items-center justify-center gap-1.5">
+                ${k.status === 'unpaid' ? `<button onclick="settleKasbon('${k.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Lunasi</button>` : ''}
+                <button onclick="promptDeleteKasbon('${k.id}')" title="Hapus Kasbon" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      lucide.createIcons();
+    }
+
+    async function saveManualKasbon(e) {
+      e.preventDefault();
+      const kb = {
+        id: 'KB-' + Date.now(),
+        date: getLocalDateStr(0),
+        customerName: document.getElementById('kb-name').value.trim(),
+        phone: document.getElementById('kb-phone').value.trim(),
+        amount: Number(document.getElementById('kb-amount').value),
+        itemsDesc: document.getElementById('kb-items').value.trim(),
+        cogs: 0,
+        status: 'unpaid',
+        paidDate: null
+      };
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, 'Menyimpan kasbon ke Supabase...');
+        try {
+          const { error } = await supabaseClient.from('kasbon_pelanggan').insert([{
+            id: kb.id, date: kb.date, customer_name: kb.customerName, phone: kb.phone,
+            items_desc: kb.itemsDesc, amount: kb.amount, cogs: 0, status: 'unpaid', paid_date: null
+          }]);
+          if (error) throw error;
+          await syncFromDataSource(false);
+        } catch (err) {
+          setLoader(false);
+          return showToast('Gagal simpan kasbon: ' + err.message, 'error');
+        }
+        setLoader(false);
+      } else {
+        appData.kasbons.push(kb);
+        saveLocalFallback();
+        refreshAllViews();
+      }
+      closeModal('modal-kasbon');
+      document.getElementById('kb-name').value = '';
+      document.getElementById('kb-phone').value = '';
+      document.getElementById('kb-amount').value = '';
+      document.getElementById('kb-items').value = '';
+      showToast('Kasbon pelanggan berhasil dicatat!');
+    }
+
+    async function settleKasbon(kbId) {
+      const kb = appData.kasbons.find(k => k.id === kbId);
+      if (!kb) return;
+      const today = getLocalDateStr(0);
+      const txId = 'TRX-' + Date.now();
+      if (isSupabaseConnected && supabaseClient) {
+        setLoader(true, 'Mencatat pelunasan kasbon di Supabase...');
+        try {
+          const { error: e1 } = await supabaseClient.from('kasbon_pelanggan').update({ status: 'paid', paid_date: today }).eq('id', kbId);
+          if (e1) throw e1;
+          const { error: e2 } = await supabaseClient.from('transaksi_keuangan').insert([{
+            id: txId, date: today, time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+            type: 'income', category: 'Pelunasan Kasbon', amount: kb.amount, cogs: kb.cogs || 0,
+            payment_method: 'Tunai', note: `Pelunasan Kasbon: ${kb.customerName}`, items: null
+          }]);
+          if (e2) throw e2;
+          await syncFromDataSource(false);
+        } catch (err) {
+          setLoader(false);
+          return showToast('Gagal melunasi di Supabase: ' + err.message, 'error');
+        }
+        setLoader(false);
+      } else {
+        kb.status = 'paid';
+        kb.paidDate = today;
+        appData.transactions.push({
+          id: txId, date: today, time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          type: 'income', category: 'Pelunasan Kasbon', amount: kb.amount, cogs: kb.cogs || 0,
+          paymentMethod: 'Tunai', note: `Pelunasan Kasbon: ${kb.customerName}`, items: null
+        });
+        saveLocalFallback();
+        refreshAllViews();
+      }
+      showToast(`Kasbon ${kb.customerName} lunas & masuk ke kas!`);
+    }
+
+    function promptDeleteKasbon(kbId) {
+      const kb = appData.kasbons.find(k => k.id === kbId);
+      if (!kb) return;
+      openDeleteConfirm('Hapus Catatan Kasbon?', `Data kasbon atas nama "${kb.customerName}" sebesar ${formatRupiah(kb.amount)} akan dihapus.`, async () => {
+        if (isSupabaseConnected && supabaseClient) {
+          setLoader(true, 'Menghapus kasbon dari Supabase...');
+          try {
+            const { error } = await supabaseClient.from('kasbon_pelanggan').delete().eq('id', kbId);
+            if (error) throw error;
+            await syncFromDataSource(false);
+          } catch (err) {
+            setLoader(false);
+            return showToast('Gagal hapus kasbon: ' + err.message, 'error');
+          }
+          setLoader(false);
+        } else {
+          appData.kasbons = appData.kasbons.filter(k => k.id !== kbId);
+          saveLocalFallback();
+          refreshAllViews();
+        }
+        showToast('Catatan kasbon dihapus!');
+      });
+    }
+
+    // =========================================================
+    // NAVIGASI, MODAL & REFRESH UI
+    // =========================================================
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${tab}`)?.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.className = btn.dataset.tab === tab
+          ? 'nav-btn w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all bg-emerald-600 text-white shadow-md'
+          : 'nav-btn w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all text-emerald-100/80 hover:bg-white/10 hover:text-white';
+      });
+
+      const titles = {
+        stok: ['Manajemen Stok Sembako (CRUD)', 'Kelola data barang, harga modal, harga jual, restock, dan penghapusan produk secara real-time'],
+        pos: ['Kasir / Penjualan (POS)', 'Catat belanjaan pelanggan, potong stok otomatis, dan cetak struk'],
+        dashboard: ['Dashboard Ringkasan', 'Pantau tren grafik arus kas, proporsi aset stok, keuntungan bersih, dan stok menipis'],
+        keuangan: ['Pemasukan & Pengeluaran', 'Jurnal arus kas masuk dan biaya operasional toko sembako'],
+        kasbon: ['Buku Kasbon Pelanggan', 'Kelola piutang pelanggan dan pencatatan pelunasan']
+      };
+      if (titles[tab]) {
+        document.getElementById('page-title').textContent = titles[tab][0];
+        document.getElementById('page-subtitle').textContent = titles[tab][1];
+      }
+      if (window.innerWidth < 1024 && !document.getElementById('sidebar').classList.contains('-translate-x-full')) {
+        toggleMobileSidebar();
+      }
+      refreshAllViews();
+    }
+
+    function toggleMobileSidebar() {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    }
+
+    function openSupabaseModal() {
+      switchSupabaseModalTab('config');
+      openModal('modal-supabase');
+      lucide.createIcons();
+    }
+
+    function switchSupabaseModalTab(tab) {
+      document.getElementById('sb-panel-config').classList.toggle('hidden', tab !== 'config');
+      document.getElementById('sb-panel-sql').classList.toggle('hidden', tab !== 'sql');
+      document.getElementById('sb-tab-btn-config').className = tab === 'config' ? 'px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white' : 'px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600';
+      document.getElementById('sb-tab-btn-sql').className = tab === 'sql' ? 'px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white' : 'px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600';
+    }
+
+    function openDeleteConfirm(title, desc, callback) {
+      document.getElementById('delete-confirm-title').textContent = title;
+      document.getElementById('delete-confirm-desc').textContent = desc;
+      pendingDeleteCallback = callback;
+      openModal('modal-delete-confirm');
+      lucide.createIcons();
+    }
+
+    async function executePendingDelete() {
+      closeModal('modal-delete-confirm');
+      if (typeof pendingDeleteCallback === 'function') {
+        await pendingDeleteCallback();
+        pendingDeleteCallback = null;
+      }
+    }
+
+    function openConfirmReset() { openModal('modal-reset'); }
+
+    function confirmResetDemo() {
+      localStorage.removeItem(LOCAL_DATA_KEY);
+      closeModal('modal-reset');
+      syncFromDataSource(false);
+      showToast('Data demo lokal berhasil dikembalikan ke awal!');
+    }
+
+    function refreshAllViews() {
+      const lowStock = appData.products.filter(p => p.stock <= p.minStock).length;
+      const badgeLow = document.getElementById('badge-low-stock');
+      badgeLow.textContent = lowStock;
+      badgeLow.classList.toggle('hidden', lowStock === 0);
+
+      const unpaidKb = appData.kasbons.filter(k => k.status === 'unpaid').length;
+      const badgeKb = document.getElementById('badge-kasbon');
+      badgeKb.textContent = unpaidKb;
+      badgeKb.classList.toggle('hidden', unpaidKb === 0);
+
+      renderStockTable();
+      renderPOSProducts();
+      renderCart();
+      renderDashboard();
+      renderCashflowTable();
+      renderKasbonTable();
+      lucide.createIcons();
+    }
+
+    // Boot Aplikasi
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('cf-date').value = getLocalDateStr(0);
+      updateCashflowCategories();
+      initSupabaseFromStorage();
+      syncFromDataSource(false);
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
+
